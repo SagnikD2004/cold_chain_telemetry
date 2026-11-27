@@ -8,6 +8,7 @@
 
 bool WiFiUplink::begin(const char* ssid, const char* password) {
     WiFi.mode(WIFI_STA);
+    WiFi.setTxPower(WIFI_POWER_8_5dBm); //drop power
     WiFi.begin(ssid, password);
     
     // Wait for connection (implement timeout in production)

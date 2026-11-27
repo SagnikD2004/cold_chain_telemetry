@@ -11,7 +11,7 @@
 #define PIN_LIS3DH_INT            18
 
 // --- FreeRTOS & System Timing (in Milliseconds) ---
-#define INTERVAL_NOMINAL_MS       10000UL   // 60-second nominal sampling[cite: 2]
+#define INTERVAL_NOMINAL_MS       60000UL   // 60-second nominal sampling[cite: 2]
 #define INTERVAL_EXCURSION_MS     5000UL    // 5-second accelerated sampling on alert[cite: 2]
 #define INTERVAL_BURST_SYNC_MS    300000UL  // 5-minute Wi-Fi burst upload window
 

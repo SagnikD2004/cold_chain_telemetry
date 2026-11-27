@@ -55,9 +55,7 @@ void core1_sensing_task(void *pvParameters) {
         // packet.alerts.is_urgent = (packet.ml_inference.reconstruction_mse > THRESHOLD_ML_MSE) || 
         //                           packet.alerts.temp_breach || 
         //                           packet.alerts.shock_detected;
-        packet.alerts.is_urgent = packet.ml_inference.anomaly_flag || 
-                                  packet.alerts.temp_breach || 
-                                  packet.alerts.shock_detected;
+        packet.alerts.is_urgent = packet.ml_inference.anomaly_flag || packet.alerts.temp_breach || packet.alerts.shock_detected;
 
         if (packet.alerts.is_urgent) {
             xFrequency = pdMS_TO_TICKS(INTERVAL_EXCURSION_MS);
