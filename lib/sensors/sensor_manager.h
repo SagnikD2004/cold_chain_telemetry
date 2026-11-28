@@ -6,7 +6,7 @@
 
 class SensorManager {
 public:
-    bool begin(uint8_t int_pin);
+    bool begin(uint8_t int_pin, uint8_t door_pin);
     
     void configureShockInterrupt(float threshold_g);
     

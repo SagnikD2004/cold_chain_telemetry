@@ -18,7 +18,7 @@
 
     "telemetry_metrics": {
       "type": "object",
-      "required": ["temperature", "humidity", "dew_point", "vibration_rms", "temp_gradient", "mkt"],
+      "required": ["temperature", "humidity", "dew_point", "vibration_rms", "temp_gradient"],
       "properties": {
         "temperature": {
           "type": "number",
@@ -45,10 +45,6 @@
         "temp_gradient": {
           "type": "number",
           "description": "Rate of temperature change in °C/min (dT/dt)."
-        },
-        "mkt": {
-          "type": "number",
-          "description": "Cumulative Mean Kinetic Temperature in degrees Celsius (Haynes Equation)."
         }
       },
       "additionalProperties": false
@@ -96,7 +92,7 @@
 
     "alerts": {
       "type": "object",
-      "required": ["is_urgent", "temp_breach", "shock_detected"],
+      "required": ["is_urgent", "temp_breach", "shock_detected", "door_open"],
       "properties": {
         "is_urgent": {
           "type": "boolean",
@@ -109,6 +105,10 @@
         "shock_detected": {
           "type": "boolean",
           "description": "True if dynamic acceleration exceeded hardware threshold (>2.5G)."
+        },
+        "door_open": {
+          "type": "boolean",
+          "description": "True if reed switch door sensor interrupt was triggered."
         }
       },
       "additionalProperties": false
@@ -144,13 +144,12 @@
 
     "batch_record": {
       "type": "object",
-      "required": ["timestamp", "temperature", "humidity", "vibration_rms", "mkt", "alerts"],
+      "required": ["timestamp", "temperature", "humidity", "vibration_rms", "alerts"],
       "properties": {
         "timestamp": { "type": "integer" },
         "temperature": { "type": "number" },
         "humidity": { "type": "number" },
         "vibration_rms": { "type": "number" },
-        "mkt": { "type": "number" },
         "alerts": {
           "type": "integer",
           "minimum": 0,
@@ -199,23 +198,22 @@
 
     "ble_binary_packet": {
       "type": "object",
-      "description": "Binary memory layout of the 13-byte BLE Manufacturer Specific Data payload.",
+      "description": "Binary memory layout of the 11-byte BLE Manufacturer Specific Data payload.",
       "properties": {
-        "byte_length": { "const": 13 },
+        "byte_length": { "const": 11 },
         "fields": {
           "type": "object",
           "properties": {
             "company_id": { "type": "string", "const": "0xFFFF", "description": "Offset 0..1 (uint16_t, Little-Endian)" },
             "temp_x100": { "type": "string", "description": "Offset 2..3 (int16_t, Temp * 100)" },
             "hum_x100": { "type": "string", "description": "Offset 4..5 (uint16_t, RH * 100)" },
-            "mkt_x100": { "type": "string", "description": "Offset 6..7 (int16_t, MKT * 100)" },
-            "vibe_rms_x1000": { "type": "string", "description": "Offset 8..9 (uint16_t, G * 1000)" },
-            "battery_pct": { "type": "string", "description": "Offset 10 (uint8_t, 0..100)" },
+            "vibe_rms_x1000": { "type": "string", "description": "Offset 6..7 (uint16_t, G * 1000)" },
+            "battery_pct": { "type": "string", "description": "Offset 8 (uint8_t, 0..100)" },
             "alert_flags": { 
               "type": "string", 
-              "description": "Offset 11 (uint8_t bitmask: Bit0=Temp, Bit1=Motion, Bit2=ML, Bit3=Battery)" 
+              "description": "Offset 9 (uint8_t bitmask: Bit0=Temp, Bit1=Motion, Bit2=ML, Bit3=Battery, Bit4=Door)" 
             },
-            "seq_counter": { "type": "string", "description": "Offset 12 (uint8_t rollover counter 0..255)" }
+            "seq_counter": { "type": "string", "description": "Offset 10 (uint8_t rollover counter 0..255)" }
           }
         }
       }
@@ -233,7 +231,6 @@
         "dew_point",
         "vibration_rms",
         "temp_gradient",
-        "mkt",
         "battery_pct",
         "battery_voltage",
         "operating_state",
@@ -241,7 +238,8 @@
         "ml_anomaly_flag",
         "is_urgent",
         "temp_breach",
-        "shock_detected"
+        "shock_detected",
+        "door_open"
       ],
       "properties": {
         "record_id": { "type": "integer", "description": "INTEGER PRIMARY KEY AUTOINCREMENT" },
@@ -253,7 +251,6 @@
         "dew_point": { "type": "number", "description": "REAL NOT NULL" },
         "vibration_rms": { "type": "number", "minimum": 0.0, "description": "REAL NOT NULL" },
         "temp_gradient": { "type": "number", "description": "REAL NOT NULL" },
-        "mkt": { "type": "number", "description": "REAL NOT NULL" },
         "battery_pct": { "type": "integer", "minimum": 0, "maximum": 100, "description": "INTEGER NOT NULL" },
         "battery_voltage": { "type": "number", "minimum": 2.0, "maximum": 5.0, "description": "REAL NOT NULL" },
         "operating_state": { "$ref": "#/$defs/system_operating_state" },
@@ -262,6 +259,7 @@
         "is_urgent": { "type": "integer", "enum": [0, 1], "description": "INTEGER DEFAULT 0" },
         "temp_breach": { "type": "integer", "enum": [0, 1], "description": "INTEGER DEFAULT 0" },
         "shock_detected": { "type": "integer", "enum": [0, 1], "description": "INTEGER DEFAULT 0" },
+        "door_open": { "type": "integer", "enum": [0, 1], "description": "INTEGER DEFAULT 0" },
         "ingested_at": { "type": "string", "format": "date-time", "description": "TEXT DEFAULT (datetime('now', 'utc'))" },
         "is_batch_sync": { "type": "integer", "enum": [0, 1], "description": "INTEGER DEFAULT 0" }
       },

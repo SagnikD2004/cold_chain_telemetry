@@ -16,8 +16,9 @@ static uint8_t readReg8(uint8_t reg) {
     return Wire.available() ? Wire.read() : 0;
 }
 
-bool SensorManager::begin(uint8_t int_pin) {
+bool SensorManager::begin(uint8_t int_pin, uint8_t door_pin) {
     lis_int_pin = int_pin;
+    pinMode(door_pin, INPUT_PULLUP);
     bool success = true;
     
     if (!sht4.begin()) {
@@ -39,20 +40,17 @@ bool SensorManager::begin(uint8_t int_pin) {
 
 void SensorManager::configureShockInterrupt(float threshold_g) {
     writeReg8(0x23, 0x38);
-
     writeReg8(0x21, 0x01);
-
     readReg8(0x26);
+    delay(100);
+    readReg8(0x31);
 
     uint8_t threshold_reg = (uint8_t)((threshold_g * 1000.0f) / 186.0f);
     writeReg8(LIS3DH_REG_INT1THS, threshold_reg & 0x7F);
-
     writeReg8(LIS3DH_REG_INT1DUR, 0x00);
-
-    writeReg8(0x24, 0x08);
-
+    writeReg8(0x24, 0x00); // CTRL_REG5: LIR_INT1 = 0 (non-latched pulse)
+    writeReg8(0x25, 0x00);
     writeReg8(LIS3DH_REG_CTRL3, 0x40);
-
     writeReg8(LIS3DH_REG_INT1CFG, 0x2A);
 
     clearInterrupt();

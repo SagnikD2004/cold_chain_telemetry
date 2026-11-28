@@ -9,9 +9,10 @@
 #define PIN_I2C_SDA               21
 #define PIN_I2C_SCL               22
 #define PIN_LIS3DH_INT            18
+#define DOOR_PIN                  27
 
 // --- FreeRTOS & System Timing (in Milliseconds) ---
-#define INTERVAL_NOMINAL_MS       60000UL   // 60-second nominal sampling[cite: 2]
+#define INTERVAL_NOMINAL_MS       5000UL   // 60-second nominal sampling[cite: 2]
 #define INTERVAL_EXCURSION_MS     5000UL    // 5-second accelerated sampling on alert[cite: 2]
 #define INTERVAL_BURST_SYNC_MS    300000UL  // 5-minute Wi-Fi burst upload window
 
@@ -31,3 +32,5 @@
 #define BLE_BEACON_NAME           "COLD-CHAIN-NODE"
 #define BLE_COMPANY_ID            0xFFFF    // Manufacturer Specific Data ID[cite: 1]
 #define BLE_ADV_INTERVAL_TICKS    0x100     // 160 ms advertising interval
+
+#define API_BATCH_URL   "http://YOUR_COMPUTER_LAN_IP:8000/api/telemetry"

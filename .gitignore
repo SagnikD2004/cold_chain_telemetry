@@ -62,3 +62,7 @@ ehthumbs.db
 $RECYCLE.BIN/
 .idea/
 *.swp
+
+repomix-output.xml
+repomix.config.json
+logs/

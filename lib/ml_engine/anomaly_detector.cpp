@@ -230,49 +230,49 @@ bool AnomalyDetector::evaluateConditions(
     Serial.printf("Vibration RMS    : %.6f\n", vib_rms);
     Serial.printf("Dew Point        : %.6f\n", dew_point);
 
-    Serial.println();
-    Serial.println("NORMALIZED INPUT:");
-    Serial.printf(
-        "%.6f, %.6f, %.6f, %.6f, %.6f\n",
-        normalized[0],
-        normalized[1],
-        normalized[2],
-        normalized[3],
-        normalized[4]
-    );
+    // Serial.println();
+    // Serial.println("NORMALIZED INPUT:");
+    // Serial.printf(
+    //     "%.6f, %.6f, %.6f, %.6f, %.6f\n",
+    //     normalized[0],
+    //     normalized[1],
+    //     normalized[2],
+    //     normalized[3],
+    //     normalized[4]
+    // );
 
-    Serial.println();
-    Serial.println("INT8 INPUT:");
+    // Serial.println();
+    // Serial.println("INT8 INPUT:");
 
-    for (int i = 0; i < 5; i++) {
-        Serial.printf("%d ", input_tensor->data.int8[i]);
-    }
+    // for (int i = 0; i < 5; i++) {
+    //     Serial.printf("%d ", input_tensor->data.int8[i]);
+    // }
 
-    Serial.println();
+    // Serial.println();
 
-    Serial.println();
-    Serial.println("RECONSTRUCTED OUTPUT:");
-    Serial.printf(
-        "%.6f, %.6f, %.6f, %.6f, %.6f\n",
-        reconstructed[0],
-        reconstructed[1],
-        reconstructed[2],
-        reconstructed[3],
-        reconstructed[4]
-    );
+    // Serial.println();
+    // Serial.println("RECONSTRUCTED OUTPUT:");
+    // Serial.printf(
+    //     "%.6f, %.6f, %.6f, %.6f, %.6f\n",
+    //     reconstructed[0],
+    //     reconstructed[1],
+    //     reconstructed[2],
+    //     reconstructed[3],
+    //     reconstructed[4]
+    // );
 
-    Serial.println();
-    Serial.println("INT8 OUTPUT:");
+    // Serial.println();
+    // Serial.println("INT8 OUTPUT:");
 
-    for (int i = 0; i < 5; i++) {
-        Serial.printf("%d ", output_tensor->data.int8[i]);
-    }
+    // for (int i = 0; i < 5; i++) {
+    //     Serial.printf("%d ", output_tensor->data.int8[i]);
+    // }
 
-    Serial.println();
+    // Serial.println();
 
-    Serial.println();
-    Serial.printf("Reconstruction MSE: %.10f\n", mse);
-    Serial.println("====================================");
+    // Serial.println();
+    // Serial.printf("Reconstruction MSE: %.10f\n", mse);
+    // Serial.println("====================================");
 
     return true;
 }
