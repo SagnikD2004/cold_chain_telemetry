@@ -781,3 +781,34 @@
     grid-template-columns: 1fr;
   }
 }
+
+.chart-panel .panel-heading {
+  flex-wrap: wrap;
+}
+
+.chart-window {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.chart-window span {
+  min-width: 3rem;
+  text-align: center;
+}
+
+.chart-window button {
+  background: white;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  color: #172033;
+  width: 2rem;
+  height: 2rem;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.chart-window button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

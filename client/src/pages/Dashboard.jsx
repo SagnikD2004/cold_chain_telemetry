@@ -34,6 +34,8 @@ import {
   YAxis,
 } from "recharts";
 
+const chartWindows = [1, 5, 15];
+
 // Format timestamps safely
 const formatTime = (value) => {
   if (!value) return "--";
@@ -71,6 +73,7 @@ function Dashboard() {
 
   const [summary, setSummary] = useState(null);
   const [telemetry, setTelemetry] = useState([]);
+  const [windowIndex, setWindowIndex] = useState(1);
   const [tripRecords, setTripRecords] = useState([]);
 
   const [connected, setConnected] = useState(socket.connected);
@@ -129,7 +132,7 @@ function Dashboard() {
 
       const [summaryData, telemetryData, tripsData] = await Promise.all([
         getDashboardSummary(selectedDeviceId),
-        getTelemetry(20, selectedDevice.node_id),
+        getTelemetry(1000, selectedDevice.node_id),
         getTrips(selectedDeviceId),
       ]);
 
@@ -224,15 +227,17 @@ function Dashboard() {
   const recentIncidents = summary?.recent_incidents || [];
 
   // Prepare chart data without converting missing values to zero
+  const latest = telemetry[telemetry.length - 1];
+  const windowEnd = Date.parse(latest?.recorded_at);
+  const windowStart = windowEnd - chartWindows[windowIndex] * 60_000;
   const chartData = telemetry
     .filter((item) => item.temperature_c != null || item.vibration_rms != null)
     .map((item) => ({
-      time: formatTime(item.recorded_at),
+      time: Date.parse(item.recorded_at),
       temperature: item.temperature_c == null ? null : Number(item.temperature_c),
       vibration: item.vibration_rms == null ? null : Number(item.vibration_rms),
-    }));
-
-  const latest = telemetry[telemetry.length - 1];
+    }))
+    .filter((item) => item.time >= windowStart && item.time <= windowEnd);
 
   // Loading state
   if (loading) {
@@ -453,6 +458,13 @@ function Dashboard() {
 
             <h2>Temperature and Vibration Trends</h2>
           </div>
+          <div className="chart-window" role="group" aria-label="Graph time frame">
+            <button type="button" aria-label="Decrease time frame" disabled={windowIndex === 0}
+              onClick={() => setWindowIndex(i => Math.max(0, i - 1))}>−</button>
+            <span aria-live="polite">{chartWindows[windowIndex]} min</span>
+            <button type="button" aria-label="Increase time frame" disabled={windowIndex === chartWindows.length - 1}
+              onClick={() => setWindowIndex(i => Math.min(chartWindows.length - 1, i + 1))}>+</button>
+          </div>
 
         </div>
 
@@ -478,6 +490,10 @@ function Dashboard() {
 
                 <XAxis
                   dataKey="time"
+                  type="number"
+                  scale="time"
+                  domain={[windowStart, windowEnd]}
+                  tickFormatter={formatTime}
                   tick={{ fontSize: 12 }}
                   stroke="#94a3b8"
                 />
@@ -499,7 +515,10 @@ function Dashboard() {
                   stroke="#0f766e"
                 />
 
-                <Tooltip />
+                <Tooltip labelFormatter={value => new Date(value).toLocaleString([], {
+                  dateStyle: "short",
+                  timeStyle: "short",
+                })} />
                 <Legend />
 
                 {/* Prototype temperature limits */}

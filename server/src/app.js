@@ -25,6 +25,10 @@ app.use("/api/telemetry", telemetryRoutes);
 app.use("/api/incidents", incidentRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 
+app.get("/api/time", (req, res) => {
+  res.type("text/plain").send(Math.floor(Date.now() / 1000).toString());
+});
+
 // Health check
 app.get("/api/health", (req, res) => {
   res.json({
