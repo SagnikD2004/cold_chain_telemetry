@@ -33,4 +33,6 @@
 #define BLE_COMPANY_ID            0xFFFF    // Manufacturer Specific Data ID[cite: 1]
 #define BLE_ADV_INTERVAL_TICKS    0x100     // 160 ms advertising interval
 
-#define API_BATCH_URL   "http://YOUR_COMPUTER_LAN_IP:8000/api/telemetry"
+#define SERVER_BASE_URL "http://10.146.38.166:8000"
+#define API_BATCH_URL   SERVER_BASE_URL "/api/telemetry"
+#define API_TIME_URL    SERVER_BASE_URL "/api/time"

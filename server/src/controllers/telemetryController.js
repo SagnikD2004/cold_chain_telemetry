@@ -1,9 +1,213 @@
 const pool = require("../config/db");
 const { getIO } = require("../config/socket");
 const { evaluateTelemetry } = require("../services/alertService");
+const { parseTelemetryBatch } = require("../utils/binaryTelemetryParser");
 
-// Receive a single telemetry reading
+/**
+ * Evaluate alert rules and emit Socket.IO updates for a newly persisted telemetry row.
+ */
+async function emitTelemetryAndIncidents(savedTelemetry) {
+  let incidents = [];
+  let alertProcessingError = false;
+
+  try {
+    incidents = await evaluateTelemetry(savedTelemetry);
+  } catch (alertError) {
+    alertProcessingError = true;
+    console.error("Alert evaluation error:", alertError);
+  }
+
+  try {
+    const io = getIO();
+
+    io.emit("telemetry:new", {
+      success: true,
+      telemetry: savedTelemetry,
+    });
+
+    for (const incident of incidents) {
+      io.emit("incident:new", {
+        success: true,
+        incident,
+      });
+    }
+  } catch (socketError) {
+    console.error("Socket.IO emission error:", socketError.message);
+  }
+
+  return { incidents, alertProcessingError };
+}
+
+/**
+ * Resolve an ESP32 string/numeric trip identifier to a trips.id (or null if none exists).
+ */
+async function resolveTripDbId(client, deviceId, rawTripId) {
+  if (rawTripId) {
+    if (/^\d+$/.test(rawTripId)) {
+      const byId = await client.query(
+        "SELECT id FROM trips WHERE id = $1 AND device_id = $2",
+        [Number(rawTripId), deviceId],
+      );
+      if (byId.rowCount > 0) return byId.rows[0].id;
+    }
+
+    const byCode = await client.query(
+      "SELECT id FROM trips WHERE trip_code = $1 AND device_id = $2",
+      [rawTripId, deviceId],
+    );
+    if (byCode.rowCount > 0) return byCode.rows[0].id;
+  }
+
+  const activeTrip = await client.query(
+    `SELECT id FROM trips
+     WHERE device_id = $1 AND lifecycle_status = 'IN_PROGRESS'
+     ORDER BY start_time DESC NULLS LAST, id DESC
+     LIMIT 1`,
+    [deviceId],
+  );
+  return activeTrip.rowCount > 0 ? activeTrip.rows[0].id : null;
+}
+
+/**
+ * Ingest an ESP32 binary batch payload (Content-Type: application/octet-stream).
+ */
+async function ingestBinaryBatch(req, res) {
+  let parsed;
+  try {
+    parsed = parseTelemetryBatch(req.body);
+  } catch (parseErr) {
+    return res.status(parseErr.statusCode || 400).json({
+      success: false,
+      message: parseErr.message,
+    });
+  }
+
+  const { header, records } = parsed;
+  const client = await pool.connect();
+  const insertedRows = [];
+
+  try {
+    await client.query("BEGIN");
+
+    const deviceResult = await client.query(
+      `INSERT INTO devices (node_id, device_name, battery_pct, last_seen_at, status)
+       VALUES ($1, $1, $2, NOW(), 'ONLINE')
+       ON CONFLICT (node_id) DO UPDATE
+         SET battery_pct = EXCLUDED.battery_pct,
+             last_seen_at = NOW(),
+             status = 'ONLINE'
+       RETURNING id`,
+      [header.node_id, header.battery_pct],
+    );
+    const deviceId = deviceResult.rows[0].id;
+    const resolvedTripId = await resolveTripDbId(client, deviceId, header.trip_id);
+
+    if (records.length > 0) {
+      const insertResult = await client.query(
+        `INSERT INTO telemetry_logs (
+          node_id,
+          trip_id,
+          recorded_at,
+          temperature_c,
+          humidity_pct,
+          mkt_c,
+          dew_point_c,
+          vibration_rms,
+          battery_pct,
+          ml_mse,
+          ml_anomaly_flag,
+          alert_flags,
+          seq_counter
+        )
+        SELECT
+          $1::varchar(100),
+          $2::bigint,
+          r.recorded_at,
+          r.temperature_c,
+          r.humidity_pct,
+          NULL,
+          r.dew_point_c,
+          r.vibration_rms,
+          $3::smallint,
+          NULL,
+          r.ml_anomaly_flag,
+          r.alert_flags,
+          r.seq_counter
+        FROM UNNEST(
+          $4::timestamptz[],
+          $5::numeric[],
+          $6::numeric[],
+          $7::numeric[],
+          $8::numeric[],
+          $9::boolean[],
+          $10::smallint[],
+          $11::smallint[]
+        ) AS r(
+          recorded_at,
+          temperature_c,
+          humidity_pct,
+          dew_point_c,
+          vibration_rms,
+          ml_anomaly_flag,
+          alert_flags,
+          seq_counter
+        )
+        ON CONFLICT (node_id, trip_id, recorded_at) DO NOTHING
+        RETURNING *`,
+        [
+          header.node_id,
+          resolvedTripId,
+          header.battery_pct,
+          records.map((r) => r.recorded_at),
+          records.map((r) => r.temperature_c),
+          records.map((r) => r.humidity_pct),
+          records.map((r) => r.dew_point_c),
+          records.map((r) => r.vibration_rms),
+          records.map((r) => r.ml_anomaly_flag),
+          records.map((r) => r.alert_flags),
+          records.map((r) => r.seq_counter),
+        ],
+      );
+      insertedRows.push(...insertResult.rows);
+    }
+
+    await client.query("COMMIT");
+  } catch (dbErr) {
+    await client.query("ROLLBACK");
+    console.error("Binary telemetry batch ingestion error:", dbErr);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  } finally {
+    client.release();
+  }
+
+  console.log(
+    `[BATCH] ${header.node_id} (${header.trip_id}) | ${records.length} received, ` +
+      `${insertedRows.length} stored | Shocks: ${header.shock_event_count}, ` +
+      `Doors: ${header.door_open_count}, BLE: ${header.ble_alert_count}, Latched: ${header.latched_status}`,
+  );
+
+  // Acknowledge ESP32 immediately after DB commit; evaluate alerts & emit sockets in background
+  res.status(201).json({
+    success: true,
+    status: "ok",
+    received_records: records.length,
+    inserted_records: insertedRows.length,
+  });
+
+  Promise.allSettled(insertedRows.map((row) => emitTelemetryAndIncidents(row))).catch(
+    (err) => console.error("Background alert/socket error:", err),
+  );
+}
+
+// Receive a single JSON telemetry reading or an ESP32 binary batch
 const ingestTelemetry = async (req, res) => {
+  if (Buffer.isBuffer(req.body)) {
+    return ingestBinaryBatch(req, res);
+  }
+
   try {
     const {
       node_id,
@@ -109,36 +313,8 @@ const ingestTelemetry = async (req, res) => {
     );
 
     const savedTelemetry = result.rows[0];
-
-    let incidents = [];
-    let alertProcessingError = false;
-    const io = getIO();
-
-    try {
-      incidents = await evaluateTelemetry(savedTelemetry);
-    } catch (alertError) {
-      alertProcessingError = true;
-      console.error("Alert evaluation error:", alertError);
-    }
-
-    // Emit real-time events to connected dashboard clients
-    try {
-      const io = getIO();
-
-      io.emit("telemetry:new", {
-        success: true,
-        telemetry: savedTelemetry,
-      });
-
-      for (const incident of incidents) {
-        io.emit("incident:new", {
-          success: true,
-          incident,
-        });
-      }
-    } catch (socketError) {
-      console.error("Socket.IO emission error:", socketError.message);
-    }
+    const { incidents, alertProcessingError } =
+      await emitTelemetryAndIncidents(savedTelemetry);
 
     return res.status(201).json({
       success: true,

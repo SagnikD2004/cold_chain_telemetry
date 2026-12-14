@@ -78,7 +78,7 @@ void setup() {
     sensorManager.clearInterrupt();
     gpio_intr_enable((gpio_num_t)PIN_LIS3DH_INT);
     
-    WiFiUplink::syncTimeFromGateway(WIFI_SSID, WIFI_PASSWORD, "http://10.238.213.166:8000/api/time");
+    WiFiUplink::syncTimeFromGateway(WIFI_SSID, WIFI_PASSWORD, API_TIME_URL);
     
     gpio_wakeup_enable((gpio_num_t)PIN_LIS3DH_INT, GPIO_INTR_HIGH_LEVEL);
     gpio_wakeup_enable((gpio_num_t)DOOR_PIN, GPIO_INTR_LOW_LEVEL); 

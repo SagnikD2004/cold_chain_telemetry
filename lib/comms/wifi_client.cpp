@@ -1,5 +1,6 @@
 #include "wifi_client.h"
 #include "storage_manager.h"
+#include "config.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <sys/time.h>
@@ -81,8 +82,6 @@ bool attemptBatchSyncUplink(
     const char *trip_id,
     StorageManager &storage)
 {
-    (void)target_url;
-
     static BatchTxPayload tx_buf; // ~8 KB in .bss, zero heap allocation
     constexpr size_t MAX_BATCH = sizeof(tx_buf.records) / sizeof(tx_buf.records[0]);
 
@@ -115,7 +114,7 @@ bool attemptBatchSyncUplink(
         return false;
     }
 
-    String resolved_url = "http://10.238.213.167:8000/api/telemetry";
+    String resolved_url = target_url;
 
     memset(&tx_buf.header, 0, sizeof(BatchHeader));
     strncpy(tx_buf.header.node_id, node_id, sizeof(tx_buf.header.node_id) - 1);
@@ -163,7 +162,7 @@ bool attemptBatchSyncUplink(
     if (time(nullptr) < 1700000000)
     {
         HTTPClient timeHttp;
-        timeHttp.begin("http://10.238.213.167:8000/api/time");
+        timeHttp.begin(API_TIME_URL);
         timeHttp.setTimeout(15000);
         int timeCode = timeHttp.GET();
         if (timeCode == 200)

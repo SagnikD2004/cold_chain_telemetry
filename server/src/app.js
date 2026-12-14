@@ -38,6 +38,11 @@ app.use("/api/telemetry", telemetryRoutes);
 app.use("/api/incidents", incidentRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 
+// Time sync endpoint for ESP32 gateway clock sync
+app.get("/api/time", (req, res) => {
+  res.status(200).send(Math.floor(Date.now() / 1000).toString());
+});
+
 // Health check
 app.get("/api/health", (req, res) => {
   res.json({
