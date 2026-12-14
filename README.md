@@ -127,15 +127,13 @@ The root `package.json` manages the frontend and backend scripts.
 
 #### Backend configuration
 
-Create `server/.env`:
+On a fresh clone, copy the backend template from the project root.
 
-```env
-PORT=8000
-DATABASE_URL=your_postgresql_connection_string
-CLIENT_URL=http://localhost:5173,http://localhost:4173
+```bash
+cp server/.env.example server/.env
 ```
 
-Replace the database placeholder with your actual PostgreSQL connection string.
+In `server/.env`, replace the example `DATABASE_URL` with your PostgreSQL connection string. To see existing devices and readings on another laptop, use the same database as the original installation.
 
 For hosted PostgreSQL services, use the provider's appropriate connection URL and SSL configuration.
 
