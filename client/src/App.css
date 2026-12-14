@@ -370,13 +370,56 @@
   margin-bottom: 20px;
 }
 
-.chart-unit {
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: #eff6ff;
-  color: #2563eb;
-  font-size: 11px;
+.chart-window, .chart-stepper {
+  display: inline-flex;
+  align-items: center;
+}
+
+.chart-window {
+  gap: 10px;
+  color: #475569;
+  font-size: 12px;
   font-weight: 600;
+}
+
+.chart-stepper {
+  border: 1px solid #dbe3ee;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+
+.chart-stepper output {
+  min-width: 48px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-stepper button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #1d4ed8;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.chart-stepper button:hover:enabled {
+  background: #e6efff;
+}
+
+.chart-stepper button:focus-visible {
+  outline: 2px solid #2563eb;
+}
+
+.chart-stepper button:disabled {
+  color: #aab4c4;
+  cursor: default;
+}
+
+.chart-panel .panel-heading {
+  flex-wrap: wrap;
 }
 
 .chart-container {

@@ -23,7 +23,9 @@ import { socket } from "../services/socket";
 
 import {
   Area,
-  AreaChart,
+  ComposedChart,
+  Legend,
+  Line,
   CartesianGrid,
   ReferenceLine,
   ResponsiveContainer,
@@ -31,6 +33,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+
+const chartWindows = [1, 5, 15];
+const shortClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 // Format timestamps safely
 const formatTime = (value) => {
@@ -69,6 +74,8 @@ function Dashboard() {
 
   const [summary, setSummary] = useState(null);
   const [telemetry, setTelemetry] = useState([]);
+  const [windowIndex, setWindowIndex] = useState(1);
+  const windowMinutes = chartWindows[windowIndex];
   const [tripRecords, setTripRecords] = useState([]);
 
   const [connected, setConnected] = useState(socket.connected);
@@ -127,7 +134,7 @@ function Dashboard() {
 
       const [summaryData, telemetryData, tripsData] = await Promise.all([
         getDashboardSummary(selectedDeviceId),
-        getTelemetry(20, selectedDevice.node_id),
+        getTelemetry(1000, selectedDevice.node_id),
         getTrips(selectedDeviceId),
       ]);
 
@@ -221,15 +228,16 @@ function Dashboard() {
 
   const recentIncidents = summary?.recent_incidents || [];
 
-  // Prepare chart data without converting missing values to zero
-  const chartData = telemetry
-    .filter((item) => item.temperature_c != null)
-    .map((item) => ({
-      time: formatTime(item.recorded_at),
-      temperature: Number(item.temperature_c),
-    }));
-
   const latest = telemetry[telemetry.length - 1];
+  const windowEnd = Date.parse(latest?.recorded_at);
+  const windowStart = windowEnd - windowMinutes * 60_000;
+  const chartData = telemetry
+    .map((item) => ({
+      time: Date.parse(item.recorded_at),
+      temperature: item.temperature_c == null ? null : Number(item.temperature_c),
+      vibration: item.vibration_rms == null ? null : Number(item.vibration_rms),
+    }))
+    .filter((item) => item.time >= windowStart && item.time <= windowEnd);
 
   // Loading state
   if (loading) {
@@ -442,22 +450,31 @@ function Dashboard() {
         </div>
       </section>
 
-      {/* Temperature history */}
+      {/* Sensor history */}
       <section className="panel chart-panel">
         <div className="panel-heading">
           <div>
             <p className="eyebrow">ENVIRONMENTAL HISTORY</p>
 
-            <h2>Temperature Trend</h2>
+            <h2>Temperature and Vibration</h2>
           </div>
 
-          <span className="chart-unit">°C</span>
+          <div className="chart-window" role="group" aria-label="Chart time frame">
+            <span>Time frame</span>
+            <div className="chart-stepper">
+              <button type="button" aria-label="Decrease time frame" disabled={windowIndex === 0}
+                onClick={() => setWindowIndex(i => Math.max(0, i - 1))}>−</button>
+              <output aria-live="polite">{windowMinutes} min</output>
+              <button type="button" aria-label="Increase time frame" disabled={windowIndex === chartWindows.length - 1}
+                onClick={() => setWindowIndex(i => Math.min(chartWindows.length - 1, i + 1))}>+</button>
+            </div>
+          </div>
         </div>
 
         <div className="chart-container">
           {chartData.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData}>
+              <ComposedChart data={chartData}>
                 <defs>
                   <linearGradient
                     id="temperatureGradient"
@@ -472,24 +489,40 @@ function Dashboard() {
                   </linearGradient>
                 </defs>
 
-                <CartesianGrid strokeDasharray="3 3" stroke="#e8edf4" />
+                <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="#dce4ef" />
 
                 <XAxis
                   dataKey="time"
+                  type="number"
+                  scale="time"
+                  domain={[windowStart, windowEnd]}
+                  ticks={Array.from({ length: 6 }, (_, i) => windowStart + i * (windowEnd - windowStart) / 5)}
+                  tickFormatter={windowMinutes === 1 ? shortClock.format : formatTime}
+                  tickLine={false}
+                  minTickGap={22}
                   tick={{ fontSize: 12 }}
                   stroke="#94a3b8"
                 />
 
                 <YAxis
+                  yAxisId="temperature"
+                  unit="°C"
+                  width={46}
+                  tickLine={false}
+                  axisLine={false}
                   domain={["auto", "auto"]}
                   tick={{ fontSize: 12 }}
-                  stroke="#94a3b8"
+                  stroke="#2563eb"
                 />
 
-                <Tooltip />
+                <YAxis yAxisId="vibration" orientation="right" unit="g" domain={[0, "auto"]}
+                  width={54} tick={{ fontSize: 12 }} stroke="#0f766e" axisLine={false} tickLine={false} />
+                <Tooltip labelFormatter={(time) => new Date(time).toLocaleString()} />
+                <Legend iconType="plainline" wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
 
                 {/* Prototype temperature limits */}
                 <ReferenceLine
+                  yAxisId="temperature"
                   y={2}
                   stroke="#16a34a"
                   strokeDasharray="5 5"
@@ -502,6 +535,7 @@ function Dashboard() {
                 />
 
                 <ReferenceLine
+                  yAxisId="temperature"
                   y={8}
                   stroke="#dc2626"
                   strokeDasharray="5 5"
@@ -514,7 +548,12 @@ function Dashboard() {
                 />
 
                 <Area
-                  type="monotone"
+                  yAxisId="temperature"
+                  unit=" °C"
+                  dot={chartData.length <= 12 ? { r: 2.5 } : false}
+                  activeDot={{ r: 4 }}
+                  isAnimationActive={false}
+                  type="linear"
                   dataKey="temperature"
                   name="Temperature"
                   stroke="#3b82f6"
@@ -522,7 +561,18 @@ function Dashboard() {
                   fill="url(#temperatureGradient)"
                   connectNulls={false}
                 />
-              </AreaChart>
+                <Line
+                  yAxisId="vibration"
+                  dataKey="vibration"
+                  name="Vibration RMS"
+                  unit=" g"
+                  stroke="#0f766e"
+                  strokeWidth={2}
+                  dot={chartData.length <= 12 ? { r: 2.5 } : false}
+                  activeDot={{ r: 4 }}
+                  isAnimationActive={false}
+                />
+              </ComposedChart>
             </ResponsiveContainer>
           ) : (
             <div className="empty-state">No telemetry readings available.</div>
