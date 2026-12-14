@@ -252,6 +252,7 @@ function Dashboard() {
   const selectedDevice = devices.find(
     (device) => device.id === selectedDeviceId,
   );
+  const liveReading = latest && connected && selectedDevice?.status === "ONLINE";
   return (
     <main className="dashboard">
       {/* Header */}
@@ -361,12 +362,12 @@ function Dashboard() {
             <div>
               <p className="eyebrow">SENSOR MONITORING</p>
 
-              <h2>Live Telemetry</h2>
+              <h2>Telemetry</h2>
             </div>
 
-            <span className="live-indicator">
+            <span className={liveReading ? "live-indicator" : "live-indicator inactive"}>
               <span />
-              LIVE
+              {liveReading ? "LIVE" : latest ? "LAST KNOWN" : "NO DATA"}
             </span>
           </div>
 
@@ -406,7 +407,7 @@ function Dashboard() {
 
           <div className="reading-footer">
             <Clock3 size={15} />
-            Last reading: {formatTime(latest?.recorded_at)}
+            Last reading: {latest?.recorded_at ? new Date(latest.recorded_at).toLocaleString() : "--"}
           </div>
         </div>
 

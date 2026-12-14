@@ -250,6 +250,15 @@
 
 /* Live readings */
 
+.live-indicator.inactive {
+  color: #475569;
+  background: #f1f5f9;
+}
+
+.live-indicator.inactive span {
+  background: currentColor;
+}
+
 .reading-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
