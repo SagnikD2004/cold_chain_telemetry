@@ -3,6 +3,7 @@ const express = require("express");
 const {
   ingestTelemetry,
   getTelemetryHistory,
+  getShockInterrupts,
   getLatestTelemetry,
 } = require("../controllers/telemetryController");
 
@@ -15,6 +16,7 @@ const rawOctetStream = express.raw({
 
 router.post("/", rawOctetStream, ingestTelemetry);
 router.get("/", getTelemetryHistory);
+router.get("/shocks/:node_id", getShockInterrupts);
 router.get("/latest/:node_id", getLatestTelemetry);
 
 module.exports = router;

@@ -400,6 +400,49 @@ const getTelemetryHistory = async (req, res) => {
   }
 };
 
+// Get historical shock detections for a device
+const getShockInterrupts = async (req, res) => {
+  try {
+    const { node_id } = req.params;
+
+    if (!node_id) {
+      return res.status(400).json({
+        success: false,
+        message: "node_id is required",
+      });
+    }
+
+    const [countResult, eventsResult] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*) AS count
+         FROM telemetry_logs
+         WHERE node_id = $1 AND (alert_flags & 2) <> 0`,
+        [node_id],
+      ),
+      pool.query(
+        `SELECT id, recorded_at, 1 AS count
+         FROM telemetry_logs
+         WHERE node_id = $1 AND (alert_flags & 2) <> 0
+         ORDER BY recorded_at DESC, id DESC`,
+        [node_id],
+      ),
+    ]);
+
+    return res.json({
+      success: true,
+      count: Number(countResult.rows[0].count),
+      events: eventsResult.rows,
+    });
+  } catch (error) {
+    console.error("Fetch shock interrupt history error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 // Get latest telemetry for a device
 const getLatestTelemetry = async (req, res) => {
   try {
@@ -438,5 +481,6 @@ const getLatestTelemetry = async (req, res) => {
 module.exports = {
   ingestTelemetry,
   getTelemetryHistory,
+  getShockInterrupts,
   getLatestTelemetry,
 };

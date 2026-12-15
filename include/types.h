@@ -25,6 +25,7 @@ struct Diagnostics {
 struct MLInference {
     float reconstruction_mse; 
     bool anomaly_flag;        
+    uint8_t anomaly_feature;
 };
 
 struct Alerts {

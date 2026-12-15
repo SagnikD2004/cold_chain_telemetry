@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   Activity,
@@ -15,6 +15,7 @@ import {
 import {
   getDashboardSummary,
   getTelemetry,
+  getShockInterrupts,
   getTrips,
   getDevices,
 } from "../services/api";
@@ -35,6 +36,24 @@ import {
 } from "recharts";
 
 const chartWindows = [1, 5, 15];
+const mktActivationEnergyOverGasConstant = 10000;
+const SHOCK_ALERT_FLAG = 0x02;
+const anomalyCauseShift = 4;
+const anomalyCauseMask = 0x07;
+const anomalyCauseLabels = {
+  1: "Temperature",
+  2: "Temperature trend",
+  3: "Humidity",
+  4: "Vibration",
+  5: "Dew point",
+};
+const anomalyCauseFeatures = [
+  { key: "temperature_c", label: anomalyCauseLabels[1] },
+  { key: "temperature_gradient", label: anomalyCauseLabels[2] },
+  { key: "humidity_pct", label: anomalyCauseLabels[3] },
+  { key: "vibration_rms", label: anomalyCauseLabels[4] },
+  { key: "dew_point_c", label: anomalyCauseLabels[5] },
+];
 const shortClock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 // Format timestamps safely
@@ -61,6 +80,152 @@ const formatDateTime = (value) => {
 const formatReading = (value, digits, unit = "") =>
   value == null ? "--" : `${Number(value).toFixed(digits)}${unit}`;
 
+const calculateMkt = (readings) => {
+  const temperaturesKelvin = readings
+    .map((reading) =>
+      reading.temperature_c == null
+        ? Number.NaN
+        : Number(reading.temperature_c) + 273.15,
+    )
+    .filter((temperature) => Number.isFinite(temperature) && temperature > 0);
+
+  if (temperaturesKelvin.length === 0) {
+    return { value: null, sampleCount: 0 };
+  }
+
+  const meanArrheniusFactor =
+    temperaturesKelvin.reduce(
+      (sum, temperature) =>
+        sum +
+        Math.exp(-mktActivationEnergyOverGasConstant / temperature),
+      0,
+    ) / temperaturesKelvin.length;
+  const value =
+    -mktActivationEnergyOverGasConstant / Math.log(meanArrheniusFactor) -
+    273.15;
+
+  return {
+    value: Number.isFinite(value) ? value : null,
+    sampleCount: temperaturesKelvin.length,
+  };
+};
+
+const calculateVibrationDose = (readings) => {
+  let cumulativeDose = 0;
+  let intervalCount = 0;
+
+  for (let index = 1; index < readings.length; index += 1) {
+    const reading = readings[index];
+    const previous = readings[index - 1];
+    const rms = reading.vibration_rms == null
+      ? Number.NaN
+      : Number(reading.vibration_rms);
+    const elapsedSeconds =
+      (Date.parse(reading.recorded_at) -
+        Date.parse(previous.recorded_at)) /
+      1000;
+
+    if (
+      !Number.isFinite(rms) ||
+      rms < 0 ||
+      !Number.isFinite(elapsedSeconds) ||
+      elapsedSeconds <= 0
+    ) {
+      continue;
+    }
+
+    cumulativeDose += rms ** 4 * elapsedSeconds;
+    intervalCount += 1;
+  }
+
+  return {
+    value: intervalCount > 0 ? cumulativeDose ** 0.25 : null,
+    intervalCount,
+  };
+};
+
+const getFeatureValue = (readings, index, featureKey) => {
+  const reading = readings[index];
+
+  if (featureKey !== "temperature_gradient") {
+    const value = reading[featureKey];
+    return value == null || !Number.isFinite(Number(value))
+      ? null
+      : Number(value);
+  }
+
+  const storedGradient = reading.temp_gradient_c_s ?? reading.temp_gradient_c;
+  if (storedGradient != null && Number.isFinite(Number(storedGradient))) {
+    return Number(storedGradient);
+  }
+
+  if (index === 0) return null;
+
+  const previous = readings[index - 1];
+  const elapsedMs =
+    Date.parse(reading.recorded_at) - Date.parse(previous.recorded_at);
+  const currentTemperature =
+    reading.temperature_c == null ? Number.NaN : Number(reading.temperature_c);
+  const previousTemperature =
+    previous.temperature_c == null ? Number.NaN : Number(previous.temperature_c);
+
+  if (
+    !Number.isFinite(elapsedMs) ||
+    elapsedMs <= 0 ||
+    !Number.isFinite(currentTemperature) ||
+    !Number.isFinite(previousTemperature)
+  ) {
+    return null;
+  }
+
+  return (currentTemperature - previousTemperature) / (elapsedMs / 1000);
+};
+
+const estimateAnomalyCause = (readings, anomalyIndex) => {
+  const startIndex = Math.max(0, anomalyIndex - 100);
+  const normalIndices = [];
+
+  for (let index = startIndex; index < anomalyIndex; index += 1) {
+    if (!readings[index].ml_anomaly_flag) {
+      normalIndices.push(index);
+    }
+  }
+
+  if (normalIndices.length < 3) return null;
+
+  let strongestFeature = null;
+  let strongestScore = 0;
+
+  for (const feature of anomalyCauseFeatures) {
+    const anomalyValue = getFeatureValue(readings, anomalyIndex, feature.key);
+    const baseline = normalIndices
+      .map((index) => getFeatureValue(readings, index, feature.key))
+      .filter((value) => value != null);
+
+    if (anomalyValue == null || baseline.length < 3) continue;
+
+    const mean =
+      baseline.reduce((sum, value) => sum + value, 0) / baseline.length;
+    const variance =
+      baseline.reduce((sum, value) => sum + (value - mean) ** 2, 0) /
+      baseline.length;
+    const standardDeviation = Math.sqrt(variance);
+    const score =
+      standardDeviation === 0
+        ? anomalyValue === mean
+          ? 0
+          : Number.POSITIVE_INFINITY
+        : Math.abs(anomalyValue - mean) / standardDeviation;
+
+    if (score > strongestScore) {
+      strongestFeature = feature.label;
+      strongestScore = score;
+    }
+  }
+
+  return strongestFeature;
+};
+
 // Reusable statistic card
 function StatCard({ title, value, subtitle, icon: Icon, variant = "" }) {
   return (
@@ -84,6 +249,13 @@ function Dashboard() {
 
   const [summary, setSummary] = useState(null);
   const [telemetry, setTelemetry] = useState([]);
+  const [shockHistory, setShockHistory] = useState({
+    nodeId: "",
+    count: 0,
+    events: [],
+    error: "",
+  });
+  const [shockExpanded, setShockExpanded] = useState(false);
   const [windowIndex, setWindowIndex] = useState(1);
   const windowMinutes = chartWindows[windowIndex];
   const [tripRecords, setTripRecords] = useState([]);
@@ -91,6 +263,35 @@ function Dashboard() {
   const [connected, setConnected] = useState(socket.connected);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const shockHistoryNodeRef = useRef("");
+
+  const selectedNodeId = devices.find(
+    (device) => device.id === selectedDeviceId,
+  )?.node_id;
+
+  const loadShockEvents = useCallback(async () => {
+    if (!selectedNodeId) return;
+
+    try {
+      const response = await getShockInterrupts(selectedNodeId);
+      setShockHistory({
+        nodeId: selectedNodeId,
+        count: response.count,
+        events: response.events || [],
+        error: "",
+      });
+    } catch (err) {
+      console.error("Shock alert history loading error:", err);
+      setShockHistory({
+        nodeId: selectedNodeId,
+        count: 0,
+        events: [],
+        error:
+          err.response?.data?.message ||
+          "Unable to load shock alert history.",
+      });
+    }
+  }, [selectedNodeId]);
 
   const loadDevices = useCallback(async () => {
     try {
@@ -112,6 +313,7 @@ function Dashboard() {
       setError("Unable to load registered devices.");
     }
   }, []);
+
   // Initial device fetch and periodic status refresh
   useEffect(() => {
     loadDevices();
@@ -129,6 +331,7 @@ function Dashboard() {
       setSummary(null);
       setTelemetry([]);
       setTripRecords([]);
+      shockHistoryNodeRef.current = "";
       setLoading(false);
       return;
     }
@@ -141,6 +344,11 @@ function Dashboard() {
       );
 
       if (!selectedDevice) return;
+
+      if (shockHistoryNodeRef.current !== selectedDevice.node_id) {
+        shockHistoryNodeRef.current = selectedDevice.node_id;
+        loadShockEvents();
+      }
 
       const [summaryData, telemetryData, tripsData] = await Promise.all([
         getDashboardSummary(selectedDeviceId),
@@ -163,7 +371,7 @@ function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [selectedDeviceId, devices]);
+  }, [selectedDeviceId, devices, loadShockEvents]);
 
   // Initial load and real-time Socket.IO listeners
   // Maintain Socket.IO connection
@@ -223,6 +431,10 @@ function Dashboard() {
           .slice(-1000);
       });
 
+      if ((Number(incoming.alert_flags) & SHOCK_ALERT_FLAG) !== 0) {
+        loadShockEvents();
+      }
+
       loadDashboard();
       loadDevices();
     };
@@ -238,7 +450,7 @@ function Dashboard() {
       socket.off("telemetry:new", handleNewTelemetry);
       socket.off("incident:new", handleNewIncident);
     };
-  }, [selectedDeviceId, devices, loadDashboard]);
+  }, [selectedDeviceId, devices, loadDashboard, loadShockEvents]);
 
   // Fetch dashboard whenever the selected device changes
   useEffect(() => {
@@ -251,8 +463,16 @@ function Dashboard() {
 
   const recentIncidents = summary?.recent_incidents || [];
 
+  const hasCurrentShockHistory = shockHistory.nodeId === selectedNodeId;
+  const shockCount = hasCurrentShockHistory ? shockHistory.count : 0;
+  const shockEvents = hasCurrentShockHistory ? shockHistory.events : [];
+  const shockError = hasCurrentShockHistory ? shockHistory.error : "";
+  const shockLoading = Boolean(selectedNodeId) && !hasCurrentShockHistory;
   const latest = telemetry[telemetry.length - 1];
+  const latestShockEvent = shockEvents[0];
   const sensorRows = telemetry.slice(-100).reverse();
+  const mkt = calculateMkt(telemetry.slice(-100));
+  const vibrationDose = calculateVibrationDose(telemetry.slice(-100));
   const windowEnd = Date.parse(latest?.recorded_at);
   const windowStart = windowEnd - windowMinutes * 60_000;
   const chartData = telemetry
@@ -472,6 +692,81 @@ function Dashboard() {
             </div>
           </div>
         </div>
+      </section>
+
+      {/* Shock interrupt history */}
+      <section className="panel shock-interrupt-panel">
+        <div className="panel-heading">
+          <div>
+            <p className="eyebrow">HISTORICAL TELEMETRY</p>
+
+            <h2>Shock Interrupt History</h2>
+          </div>
+
+          <AlertTriangle size={21} />
+        </div>
+
+        <div className="shock-summary">
+          <div>
+            <span>Last recorded shock alert</span>
+            <strong>
+              {latestShockEvent
+                ? formatDateTime(latestShockEvent.recorded_at)
+                : shockLoading
+                  ? "Loading..."
+                  : shockError
+                    ? "Unavailable"
+                    : "No shock alerts recorded"}
+            </strong>
+          </div>
+
+          <button
+            type="button"
+            className="shock-toggle"
+            aria-expanded={shockExpanded}
+            onClick={() => setShockExpanded((expanded) => !expanded)}
+          >
+            {shockExpanded ? "Show Less" : "Show More"}
+          </button>
+        </div>
+
+        {shockError && (
+          <div className="shock-error" role="alert">
+            {shockError}
+            <button type="button" onClick={loadShockEvents}>
+              Retry
+            </button>
+          </div>
+        )}
+
+        {shockExpanded && (
+          <div className="shock-history">
+            <div className="shock-total">
+              <span>Total recorded shock alerts</span>
+              <strong>{shockCount}</strong>
+            </div>
+
+            {shockLoading ? (
+              <div className="empty-state">Loading shock history...</div>
+            ) : shockEvents.length > 0 ? (
+              <ol className="shock-event-list">
+                {shockEvents.map((event) => (
+                  <li key={event.id}>
+                    <time dateTime={event.recorded_at}>
+                      {event.count} shock alert
+                      {Number(event.count) === 1 ? "" : "s"} ·{" "}
+                      {formatDateTime(event.recorded_at)}
+                    </time>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <div className="empty-state">
+                No shock alerts found in telemetry history.
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Sensor history */}
@@ -759,7 +1054,7 @@ function Dashboard() {
           <div>
             <p className="eyebrow">CURRENT SENSOR VALUES</p>
 
-            <h2>MKT and Vibration</h2>
+            <h2>MKT and Vibration Dose</h2>
           </div>
         </div>
 
@@ -770,23 +1065,25 @@ function Dashboard() {
               Mean Kinetic Temperature (MKT)
             </div>
 
-            <h3>{formatReading(latest?.mkt_c, 2, " °C")}</h3>
+            <h3>{formatReading(mkt.value, 2, " °C")}</h3>
 
             <span className="reading-range">
-              Last reading: {formatTime(latest?.recorded_at)}
+              Calculated from {mkt.sampleCount} of the latest 100 readings
             </span>
           </div>
 
           <div className="reading-card">
             <div className="reading-label">
               <Activity size={18} />
-              Vibration
+              Vibration Dose
             </div>
 
-            <h3>{formatReading(latest?.vibration_rms, 3, " g")}</h3>
+            <h3>{formatReading(vibrationDose.value, 3, " g·s^(1/4)")}</h3>
 
             <span className="reading-range">
-              Last reading: {formatTime(latest?.recorded_at)}
+              {vibrationDose.intervalCount > 0
+                ? `Calculated from ${vibrationDose.intervalCount} intervals in the latest 100 readings`
+                : "Waiting for at least two valid readings"}
             </span>
           </div>
         </div>
@@ -818,11 +1115,12 @@ function Dashboard() {
                 <th>Dew Point</th>
                 <th>Battery</th>
                 <th>Status</th>
+                <th>Anomaly Cause</th>
               </tr>
             </thead>
 
             <tbody>
-              {sensorRows.map((reading) => {
+              {sensorRows.map((reading, displayIndex) => {
                 const hasAlert =
                   reading.ml_anomaly_flag || Number(reading.alert_flags) > 0;
                 const status = reading.ml_anomaly_flag
@@ -830,6 +1128,23 @@ function Dashboard() {
                   : hasAlert
                     ? "Alert"
                     : "Normal";
+                const anomalyCauseCode =
+                  (Number(reading.alert_flags || 0) >> anomalyCauseShift) &
+                  anomalyCauseMask;
+                const recordedCause = anomalyCauseLabels[anomalyCauseCode];
+                const estimatedCause =
+                  reading.ml_anomaly_flag && !recordedCause
+                    ? estimateAnomalyCause(
+                        telemetry,
+                        telemetry.length - 1 - displayIndex,
+                      )
+                    : null;
+                const anomalyCause = !reading.ml_anomaly_flag
+                  ? "--"
+                  : recordedCause ||
+                    (estimatedCause
+                      ? `Estimated: ${estimatedCause}`
+                      : "Insufficient history");
 
                 return (
                   <tr key={reading.id}>
@@ -849,13 +1164,22 @@ function Dashboard() {
                         {status}
                       </span>
                     </td>
+                    <td
+                      title={
+                        estimatedCause
+                          ? "Estimated from the preceding normal readings"
+                          : undefined
+                      }
+                    >
+                      {anomalyCause}
+                    </td>
                   </tr>
                 );
               })}
 
               {sensorRows.length === 0 && (
                 <tr>
-                  <td colSpan="8" className="empty-state">
+                  <td colSpan="9" className="empty-state">
                     No sensor readings available for this device.
                   </td>
                 </tr>

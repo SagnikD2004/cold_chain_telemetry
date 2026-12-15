@@ -37,6 +37,13 @@ export const getTelemetry = async (limit = 20, nodeId) => {
   return response.data;
 };
 
+export const getShockInterrupts = async (nodeId) => {
+  const response = await api.get(
+    `/api/telemetry/shocks/${encodeURIComponent(nodeId)}`,
+  );
+  return response.data;
+};
+
 export const getIncidents = async (limit = 20, tripId) => {
   const response = await api.get("/api/incidents", {
     params: {

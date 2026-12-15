@@ -199,6 +199,97 @@
   margin-bottom: 20px;
 }
 
+.shock-interrupt-panel {
+  margin-bottom: 20px;
+}
+
+.shock-interrupt-panel .panel-heading > svg {
+  color: #f97316;
+}
+
+.shock-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 17px;
+  border: 1px solid #edf0f5;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.shock-summary > div,
+.shock-total {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.shock-summary span,
+.shock-total span {
+  color: #8791a5;
+  font-size: 11px;
+}
+
+.shock-summary strong,
+.shock-total strong {
+  color: #172033;
+  font-size: 14px;
+}
+
+.shock-toggle,
+.shock-error button {
+  border: 1px solid #fed7aa;
+  border-radius: 7px;
+  padding: 8px 12px;
+  background: #fff7ed;
+  color: #c2410c;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shock-toggle:hover,
+.shock-error button:hover {
+  background: #ffedd5;
+}
+
+.shock-history {
+  margin-top: 17px;
+  padding-top: 17px;
+  border-top: 1px solid #edf0f5;
+}
+
+.shock-event-list {
+  max-height: 320px;
+  overflow-y: auto;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.shock-event-list li {
+  padding: 11px 2px;
+  border-bottom: 1px solid #f1f3f7;
+  color: #475569;
+  font-size: 11px;
+}
+
+.shock-event-list li:last-child {
+  border-bottom: 0;
+}
+
+.shock-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  color: #b91c1c;
+  font-size: 11px;
+}
+
 .panel {
   min-width: 0;
   background: white;
@@ -449,7 +540,7 @@
 }
 
 .sensor-history-panel .table-wrapper table {
-  min-width: 1040px;
+  min-width: 1200px;
 }
 
 .incidents-panel > .panel-heading {

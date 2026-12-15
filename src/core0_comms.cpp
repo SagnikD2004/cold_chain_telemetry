@@ -6,6 +6,9 @@
 #include "storage_manager.h"
 #include "ble_beacon.h"
 
+constexpr uint8_t ML_CAUSE_FEATURE_MASK = 0x07;
+constexpr uint8_t ML_CAUSE_FEATURE_SHIFT = 4;
+
 extern QueueHandle_t telemetryQueue;
 extern StorageManager storageManager;
 extern BLEBeacon bleBeacon;
@@ -64,7 +67,14 @@ void core0_comms_task(void *pvParameters)
             compact.dew_point = (int16_t)(packet.metrics.dew_point * 100);
             compact.temp_gradient = (int16_t)(packet.metrics.temp_gradient * 100);
             compact.vibration_rms = (uint16_t)(packet.metrics.vibration_rms * 1000);
-            compact.alert_flags = alert_mask;
+            uint8_t telemetry_alert_mask = alert_mask;
+            if (packet.ml_inference.anomaly_flag)
+            {
+                telemetry_alert_mask |=
+                    (packet.ml_inference.anomaly_feature & ML_CAUSE_FEATURE_MASK)
+                    << ML_CAUSE_FEATURE_SHIFT;
+            }
+            compact.alert_flags = telemetry_alert_mask;
             compact.interrupt_flags = packet.interrupt_flags;
 
             storageManager.saveRecord(compact);

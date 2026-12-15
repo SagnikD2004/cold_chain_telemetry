@@ -210,16 +210,27 @@ bool AnomalyDetector::evaluateConditions(
     }
 
     float mse = 0.0f;
+    float largest_feature_error = -1.0f;
+    int largest_error_feature = 0;
 
     for (int i = 0; i < 5; i++) {
         float error = normalized[i] - reconstructed[i];
-        mse += error * error;
+        float squared_error = error * error;
+        mse += squared_error;
+
+        if (squared_error > largest_feature_error) {
+            largest_feature_error = squared_error;
+            largest_error_feature = i;
+        }
     }
 
     mse /= 5.0f;
 
     out_result.reconstruction_mse = mse;
     out_result.anomaly_flag = (mse > THRESHOLD_ML_MSE);
+    out_result.anomaly_feature = out_result.anomaly_flag
+                                     ? static_cast<uint8_t>(largest_error_feature + 1)
+                                     : 0;
 
     Serial.println();
     Serial.println("=========== ML INFERENCE ===========");
