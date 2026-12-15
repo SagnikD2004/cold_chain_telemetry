@@ -248,6 +248,15 @@
   border-radius: 50%;
 }
 
+.live-indicator.offline {
+  color: #b45309;
+  background: #fffbeb;
+}
+
+.live-indicator.offline span {
+  background: #f59e0b;
+}
+
 /* Live readings */
 
 .reading-grid {
@@ -439,6 +448,10 @@
   overflow: hidden;
 }
 
+.sensor-history-panel .table-wrapper table {
+  min-width: 1040px;
+}
+
 .incidents-panel > .panel-heading {
   padding: 0 23px;
 }
@@ -542,6 +555,24 @@
   border-radius: 5px;
   font-size: 9px;
   font-weight: 600;
+}
+
+.sensor-status {
+  display: inline-block;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.sensor-status.normal {
+  color: #15803d;
+  background: #f0fdf4;
+}
+
+.sensor-status.alert {
+  color: #b91c1c;
+  background: #fef2f2;
 }
 
 .empty-state {

@@ -51,6 +51,16 @@ const formatTime = (value) => {
   });
 };
 
+const formatDateTime = (value) => {
+  if (!value) return "--";
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "--" : date.toLocaleString();
+};
+
+const formatReading = (value, digits, unit = "") =>
+  value == null ? "--" : `${Number(value).toFixed(digits)}${unit}`;
+
 // Reusable statistic card
 function StatCard({ title, value, subtitle, icon: Icon, variant = "" }) {
   return (
@@ -200,6 +210,19 @@ function Dashboard() {
         return;
       }
 
+      setTelemetry((current) => {
+        if (current.some((item) => item.id === incoming.id)) {
+          return current;
+        }
+
+        return [...current, incoming]
+          .sort(
+            (a, b) =>
+              Date.parse(a.recorded_at) - Date.parse(b.recorded_at),
+          )
+          .slice(-1000);
+      });
+
       loadDashboard();
       loadDevices();
     };
@@ -229,6 +252,7 @@ function Dashboard() {
   const recentIncidents = summary?.recent_incidents || [];
 
   const latest = telemetry[telemetry.length - 1];
+  const sensorRows = telemetry.slice(-100).reverse();
   const windowEnd = Date.parse(latest?.recorded_at);
   const windowStart = windowEnd - windowMinutes * 60_000;
   const chartData = telemetry
@@ -364,9 +388,9 @@ function Dashboard() {
               <h2>Live Telemetry</h2>
             </div>
 
-            <span className="live-indicator">
+            <span className={`live-indicator ${connected ? "" : "offline"}`}>
               <span />
-              LIVE
+              {connected ? "LIVE" : "RECONNECTING"}
             </span>
           </div>
 
@@ -727,6 +751,118 @@ function Dashboard() {
         ) : (
           <div className="empty-state">No shipment records found.</div>
         )}
+      </section>
+
+      {/* Current MKT and vibration */}
+      <section className="panel sensor-summary-panel">
+        <div className="panel-heading">
+          <div>
+            <p className="eyebrow">CURRENT SENSOR VALUES</p>
+
+            <h2>MKT and Vibration</h2>
+          </div>
+        </div>
+
+        <div className="reading-grid">
+          <div className="reading-card">
+            <div className="reading-label">
+              <Thermometer size={18} />
+              Mean Kinetic Temperature (MKT)
+            </div>
+
+            <h3>{formatReading(latest?.mkt_c, 2, " °C")}</h3>
+
+            <span className="reading-range">
+              Last reading: {formatTime(latest?.recorded_at)}
+            </span>
+          </div>
+
+          <div className="reading-card">
+            <div className="reading-label">
+              <Activity size={18} />
+              Vibration
+            </div>
+
+            <h3>{formatReading(latest?.vibration_rms, 3, " g")}</h3>
+
+            <span className="reading-range">
+              Last reading: {formatTime(latest?.recorded_at)}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Latest sensor readings */}
+      <section className="panel incidents-panel sensor-history-panel">
+        <div className="panel-heading">
+          <div>
+            <p className="eyebrow">LIVE SENSOR DATA</p>
+
+            <h2>Latest Readings</h2>
+          </div>
+
+          <span className="table-count">
+            Showing {sensorRows.length} of 100 readings
+          </span>
+        </div>
+
+        <div className="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Recorded At</th>
+                <th>Device</th>
+                <th>Temperature</th>
+                <th>Humidity</th>
+                <th>Vibration</th>
+                <th>Dew Point</th>
+                <th>Battery</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {sensorRows.map((reading) => {
+                const hasAlert =
+                  reading.ml_anomaly_flag || Number(reading.alert_flags) > 0;
+                const status = reading.ml_anomaly_flag
+                  ? "Anomaly"
+                  : hasAlert
+                    ? "Alert"
+                    : "Normal";
+
+                return (
+                  <tr key={reading.id}>
+                    <td>{formatDateTime(reading.recorded_at)}</td>
+                    <td>{reading.node_id}</td>
+                    <td>{formatReading(reading.temperature_c, 2, " °C")}</td>
+                    <td>{formatReading(reading.humidity_pct, 1, " %")}</td>
+                    <td>{formatReading(reading.vibration_rms, 3, " g")}</td>
+                    <td>{formatReading(reading.dew_point_c, 2, " °C")}</td>
+                    <td>{formatReading(reading.battery_pct, 0, " %")}</td>
+                    <td>
+                      <span
+                        className={`sensor-status ${
+                          hasAlert ? "alert" : "normal"
+                        }`}
+                      >
+                        {status}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {sensorRows.length === 0 && (
+                <tr>
+                  <td colSpan="8" className="empty-state">
+                    No sensor readings available for this device.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {/* Footer */}
